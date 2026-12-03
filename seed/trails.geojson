@@ -1,0 +1,148 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "source": "manual",
+        "sourceId": "smarna-gora-tacen",
+        "name": "Šmarna gora from Tacen",
+        "region": "Osrednjeslovenska",
+        "lengthKm": 2.5,
+        "ascentM": 360,
+        "descentM": 10,
+        "difficulty": "easy",
+        "durationMin": 60
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [14.4580, 46.1165],
+          [14.4593, 46.1200],
+          [14.4609, 46.1236],
+          [14.4622, 46.1262],
+          [14.4631, 46.1283]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "source": "manual",
+        "sourceId": "velika-planina-kranjski-rak",
+        "name": "Velika planina from Kranjski Rak",
+        "region": "Kamniško-Savinjske Alpe",
+        "lengthKm": 4.5,
+        "ascentM": 450,
+        "descentM": 60,
+        "difficulty": "easy",
+        "durationMin": 90
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [14.6458, 46.2692],
+          [14.6440, 46.2760],
+          [14.6420, 46.2840],
+          [14.6400, 46.2910],
+          [14.6388, 46.2960]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "source": "manual",
+        "sourceId": "nanos-razdrto",
+        "name": "Nanos (Pleša) from Razdrto",
+        "region": "Primorska",
+        "lengthKm": 3.5,
+        "ascentM": 680,
+        "descentM": 20,
+        "difficulty": "moderate",
+        "durationMin": 120
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [14.0630, 45.7580],
+          [14.0615, 45.7650],
+          [14.0590, 45.7725],
+          [14.0569, 45.7803]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "source": "manual",
+        "sourceId": "stol-valvasorjev-dom",
+        "name": "Stol from Valvasorjev dom",
+        "region": "Karavanke",
+        "lengthKm": 4.5,
+        "ascentM": 1060,
+        "descentM": 10,
+        "difficulty": "moderate",
+        "durationMin": 180
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [14.1800, 46.4140],
+          [14.1780, 46.4210],
+          [14.1760, 46.4280],
+          [14.1750, 46.4340]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "source": "manual",
+        "sourceId": "grintovec-kamniska-bistrica",
+        "name": "Grintovec from Kamniška Bistrica",
+        "region": "Kamniško-Savinjske Alpe",
+        "lengthKm": 9.0,
+        "ascentM": 1950,
+        "descentM": 50,
+        "difficulty": "hard",
+        "durationMin": 360
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [14.5927, 46.3128],
+          [14.5800, 46.3250],
+          [14.5650, 46.3380],
+          [14.5530, 46.3480],
+          [14.5357, 46.3575]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "source": "manual",
+        "sourceId": "triglav-rudno-polje",
+        "name": "Triglav from Rudno polje",
+        "region": "Julijske Alpe",
+        "lengthKm": 11.0,
+        "ascentM": 1700,
+        "descentM": 200,
+        "difficulty": "hard",
+        "durationMin": 420
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [13.9500, 46.3460],
+          [13.9230, 46.3420],
+          [13.8960, 46.3500],
+          [13.8700, 46.3590],
+          [13.8457, 46.3717],
+          [13.8367, 46.3783]
+        ]
+      }
+    }
+  ]
+}

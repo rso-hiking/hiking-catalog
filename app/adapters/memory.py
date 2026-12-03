@@ -16,7 +16,7 @@ class InMemoryTrailRepository(TrailRepository):
         return sorted(found, key=lambda trail: trail.name)
 
 
-# Sample data (approximate values) for local runs; replaced by PostgreSQL in Step 1.3.
+# Sample data (approximate values), used when DATABASE_URL is not set (see app/main.py).
 SAMPLE_TRAILS: list[Trail] = [
     Trail(
         id=UUID("6f1c2a3e-1b7d-4c1a-9f2e-0a1b2c3d4e01"),

@@ -2,21 +2,31 @@
 
 The only place that knows which concrete adapters are used. It builds them,
 injects them into the use cases and creates the FastAPI app.
-Step 1.3 will choose PostgresTrailRepository here when DATABASE_URL is set.
 """
 
 from fastapi import FastAPI
 
+from app.adapters.db.repository import PostgresTrailRepository
+from app.adapters.db.session import create_db_engine, create_session_factory
 from app.adapters.memory import SAMPLE_TRAILS, InMemoryTrailRepository
+from app.config import Settings
 from app.domain.ports import TrailRepository
 from app.usecases.search_trails import SearchTrails
 from app.web import health, routes
 
 
+def build_repository(settings: Settings) -> TrailRepository:
+    """PostgreSQL when DATABASE_URL is set, otherwise in-memory sample trails (no DB needed)."""
+    if settings.database_url:
+        engine = create_db_engine(settings.database_url)
+        return PostgresTrailRepository(create_session_factory(engine))
+    return InMemoryTrailRepository(SAMPLE_TRAILS)
+
+
 def create_app(repository: TrailRepository | None = None) -> FastAPI:
     """Build the app. Tests can pass their own repository."""
     if repository is None:
-        repository = InMemoryTrailRepository(SAMPLE_TRAILS)
+        repository = build_repository(Settings())
 
     app = FastAPI(
         title="Catalog service",
