@@ -12,6 +12,14 @@ class Difficulty(StrEnum):
 
 
 @dataclass(frozen=True)
+class GeoPoint:
+    """A point on Earth in WGS 84 degrees (the coordinate system of GPS)."""
+
+    lat: float
+    lon: float
+
+
+@dataclass(frozen=True)
 class Trail:
     id: UUID
     name: str
@@ -19,6 +27,7 @@ class Trail:
     length_km: float
     ascent_m: int
     difficulty: Difficulty
+    start_point: GeoPoint
 
 
 @dataclass(frozen=True)

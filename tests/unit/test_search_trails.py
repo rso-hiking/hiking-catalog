@@ -3,7 +3,7 @@
 from uuid import uuid4
 
 from app.adapters.memory import InMemoryTrailRepository
-from app.domain.entities import Difficulty, Trail, TrailSearchCriteria
+from app.domain.entities import Difficulty, GeoPoint, Trail, TrailSearchCriteria
 from app.usecases.search_trails import SearchTrails
 
 
@@ -15,6 +15,7 @@ def make_trail(name: str, length_km: float) -> Trail:
         length_km=length_km,
         ascent_m=100,
         difficulty=Difficulty.EASY,
+        start_point=GeoPoint(lat=46.0, lon=14.5),
     )
 
 

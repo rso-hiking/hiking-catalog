@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from app.adapters.memory import InMemoryTrailRepository
-from app.domain.entities import Difficulty, Trail
+from app.domain.entities import Difficulty, GeoPoint, Trail
 from app.main import create_app
 
 TRAIL = Trail(
@@ -15,6 +15,7 @@ TRAIL = Trail(
     length_km=5.0,
     ascent_m=200,
     difficulty=Difficulty.MODERATE,
+    start_point=GeoPoint(lat=46.1165, lon=14.458),
 )
 
 client = TestClient(create_app(InMemoryTrailRepository([TRAIL])))
@@ -32,6 +33,7 @@ def test_trails_returns_camel_case_json():
             "lengthKm": 5.0,
             "ascentM": 200,
             "difficulty": "moderate",
+            "startPoint": {"lat": 46.1165, "lon": 14.458},
         }
     ]
 

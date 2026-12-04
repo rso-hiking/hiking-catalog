@@ -16,7 +16,7 @@ from app.adapters.db.models import TrailRow
 from app.adapters.db.repository import PostgresTrailRepository
 from app.adapters.db.seed import read_features, upsert_trails
 from app.adapters.db.session import create_db_engine, create_session_factory
-from app.domain.entities import TrailSearchCriteria
+from app.domain.entities import GeoPoint, TrailSearchCriteria
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -94,6 +94,16 @@ def test_max_length_filter_is_inclusive(session_factory):
     )
 
     assert names(result) == ["Medium", "Short"]
+
+
+def test_start_point_is_first_point_of_track(session_factory):
+    # GeoJSON stores [lon, lat]; the first point of SHORT's track is [14.50, 46.05].
+    # Checks that lat and lon don't get swapped on the way through PostGIS.
+    upsert_trails(session_factory, [SHORT])
+
+    [trail] = PostgresTrailRepository(session_factory).search(TrailSearchCriteria())
+
+    assert trail.start_point == GeoPoint(lat=46.05, lon=14.50)
 
 
 def test_upsert_twice_updates_instead_of_duplicating(session_factory):

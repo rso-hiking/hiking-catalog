@@ -143,31 +143,6 @@
           [13.8367, 46.3783]
         ]
       }
-    },
-    {
-      "type": "Feature",
-      "properties": {
-        "source": "manual",
-        "sourceId": "roznik-rozna-pot",
-        "name": "Roznik from Rozna pot",
-        "region": "Ljubljana",
-        "lengthKm": 11.0,
-        "ascentM": 1700,
-        "descentM": 200,
-        "difficulty": "hard",
-        "durationMin": 420
-      },
-      "geometry": {
-        "type": "LineString",
-        "coordinates": [
-          [13.9500, 46.3460],
-          [13.9230, 46.3420],
-          [13.8960, 46.3500],
-          [13.8700, 46.3590],
-          [13.8457, 46.3717],
-          [13.8367, 46.3783]
-        ]
-      }
     }
   ]
 }

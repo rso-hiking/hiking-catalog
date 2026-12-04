@@ -5,7 +5,18 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from app.domain.entities import Difficulty, Trail
+from app.domain.entities import Difficulty, GeoPoint, Trail
+
+
+class GeoPointOut(BaseModel):
+    """A point in WGS 84 degrees, as named fields (no [lon, lat] vs [lat, lon] confusion)."""
+
+    lat: float = Field(description="Latitude in degrees", examples=[46.1165])
+    lon: float = Field(description="Longitude in degrees", examples=[14.458])
+
+    @classmethod
+    def from_entity(cls, point: GeoPoint) -> "GeoPointOut":
+        return cls(lat=point.lat, lon=point.lon)
 
 
 class TrailOut(BaseModel):
@@ -20,6 +31,9 @@ class TrailOut(BaseModel):
     length_km: float = Field(description="Total length in kilometres", examples=[6.5])
     ascent_m: int = Field(description="Total ascent in metres", examples=[450])
     difficulty: Difficulty
+    start_point: GeoPointOut = Field(
+        description="Where the trail starts (the first point of its track)"
+    )
 
     @classmethod
     def from_entity(cls, trail: Trail) -> "TrailOut":
@@ -31,4 +45,5 @@ class TrailOut(BaseModel):
             length_km=trail.length_km,
             ascent_m=trail.ascent_m,
             difficulty=trail.difficulty,
+            start_point=GeoPointOut.from_entity(trail.start_point),
         )

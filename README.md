@@ -84,6 +84,6 @@ uv run ruff check . && uv run ruff format .
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/trails?maxLengthKm=` | Search trails (ordered by name) |
+| GET | `/trails?maxLengthKm=` | Search trails (ordered by name); each trail includes its `startPoint` (`lat`, `lon` in WGS 84) |
 | GET | `/health/live` | Liveness probe |
 | GET | `/docs`, `/openapi.json` | API documentation |
