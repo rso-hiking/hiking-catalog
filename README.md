@@ -48,6 +48,26 @@ Changing the schema: edit `app/adapters/db/models.py`, then
 `migrations/versions/`, and apply it with `uv run alembic upgrade head`.
 `uv run alembic check` tells you whether the models and the database still match.
 
+## Run with Docker
+
+The image contains the app, migrations and seed data; the container listens on port 8000.
+Configuration comes only from environment variables (`.env` is excluded by `.dockerignore`).
+
+```bash
+docker build -t hiking-catalog:dev .
+
+# Uses the catalog-db container from "Database" above. Inside a container "localhost" is the
+# container itself, so we reach the laptop's port 5432 via host.docker.internal.
+docker run --rm -p 8001:8000 \
+  -e DATABASE_URL=postgresql+psycopg://catalog:catalog@host.docker.internal:5432/catalog \
+  --add-host=host.docker.internal:host-gateway hiking-catalog:dev
+# http://localhost:8001/docs
+
+# Migrations / seed can run from the same image (append to the docker run command above):
+#   ... hiking-catalog:dev alembic upgrade head
+#   ... hiking-catalog:dev python -m app.adapters.db.seed
+```
+
 ## Tests
 
 ```bash
