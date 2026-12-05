@@ -1,0 +1,38 @@
+# Values for production on AKS, namespace "prod" (overrides values.yaml).
+# Used by the CI/CD pipeline (step 1.8), which also sets the image:
+#
+#   helm upgrade --install catalog helm -f helm/values-prod.yaml -n prod \
+#     --set image.repository=<acr>.azurecr.io/hiking-catalog --set image.tag=<commit SHA>
+#
+# Before the first deploy, the Secret with the database URL must exist in "prod":
+#   kubectl -n prod create secret generic db-catalog --from-literal=DATABASE_URL='postgresql+psycopg://...'
+
+# Two pods: if one crashes or is being replaced, the other keeps serving.
+# (On the very first install both run the migrations at the same time; one may fail and is
+# simply restarted by Kubernetes, then finds the schema up to date. Later rolling updates
+# start one new pod at a time.)
+replicaCount: 2
+
+image:
+  # repository and tag: set by CI with --set (see above).
+  # Every build has a new tag (commit SHA), so a tag never changes: download it only once.
+  pullPolicy: IfNotPresent
+
+# Requests: what the scheduler reserves on a node for the pod (used to decide where it fits).
+# Limits: the most it may use. Over the memory limit the container is killed (OOMKilled);
+# over a CPU limit it would only be slowed down, so we set no CPU limit.
+resources:
+  requests:
+    cpu: 50m          # 5 % of one CPU core
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+# The database is NOT in the cluster in prod: Azure Database for PostgreSQL (Phase 3).
+postgresql:
+  enabled: false
+
+database:
+  # Secret (created by us, not by Helm, so the password never passes through git or CI logs)
+  # with the key DATABASE_URL.
+  existingSecret: db-catalog

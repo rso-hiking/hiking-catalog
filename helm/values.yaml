@@ -1,0 +1,53 @@
+# Default values of the chart. Every value the templates use is listed here, with a comment.
+# values-dev.yaml / values-prod.yaml override only what is different in that environment;
+# --set on the command line overrides everything (e.g. CI: --set image.tag=<commit SHA>).
+
+# Number of pods running the service.
+replicaCount: 1
+
+image:
+  # Image name without the tag. dev: the local image; prod: <acr>.azurecr.io/hiking-catalog
+  repository: hiking-catalog
+  # Image tag. dev: "dev"; prod: the git commit SHA, set by the CI pipeline.
+  tag: dev
+  # When the node downloads the image:
+  #   IfNotPresent = only if the node doesn't have this name:tag yet (right for prod, where
+  #                  every build gets a new tag, so a tag never changes its content)
+  #   Never        = never, the image must already be on the node (kind: "kind load")
+  #   Always       = check the registry on every pod start
+  pullPolicy: IfNotPresent
+
+# CPU/memory for the app container. {} = no requests/limits (fine on a laptop).
+# Example (values-prod.yaml): {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 256Mi}}
+resources: {}
+
+# Where the service gets its database (the DATABASE_URL environment variable):
+#   1. postgresql.enabled: true  -> a PostgreSQL server run by this chart (dev/kind)
+#   2. database.existingSecret   -> a Secret created outside Helm with key DATABASE_URL (prod)
+#   3. neither                   -> no database: the service uses its in-memory sample trails
+# With a database, the pod first runs the migrations (and the seed) in initContainers.
+
+# 1. PostgreSQL + PostGIS inside the cluster, only for this service. For dev: one pod, data on a
+#    small volume of the cluster. Never for prod (no backups, no high availability).
+postgresql:
+  enabled: false
+  image: postgis/postgis:16-3.5
+  auth:
+    # Password of the database user "catalog". No default, because passwords never go into git:
+    #   helm upgrade --install ... --set postgresql.auth.password=<password>
+    # Always pass the same one: PostgreSQL stores it on the first start, and a different one
+    # later means "password authentication failed". It goes into DATABASE_URL as-is, so avoid
+    # the characters @ : / ? # %.
+    password: ""
+  # Size of the volume holding the database files.
+  storage: 1Gi
+
+database:
+  # 2. Name of an existing Secret (same namespace) with the key DATABASE_URL. Used only when
+  #    postgresql.enabled is false.
+  existingSecret: ""
+
+seed:
+  # Load seed/trails.geojson into the database before the app starts. Safe to run on every
+  # start: it inserts new trails and updates existing ones (upsert).
+  enabled: true

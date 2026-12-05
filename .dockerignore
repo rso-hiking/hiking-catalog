@@ -16,5 +16,6 @@ __pycache__/
 
 # Not needed to run the service
 tests/
+helm/
 Dockerfile
 .dockerignore

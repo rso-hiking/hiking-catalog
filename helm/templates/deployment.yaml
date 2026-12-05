@@ -1,0 +1,107 @@
+# Deployment: keeps replicaCount pods of the catalog running. If a pod crashes or its node
+# disappears, the Deployment creates a new one. Changing the pod template (e.g. a new image
+# tag) replaces the pods one by one (rolling update), so the service stays reachable.
+{{- /* Secret with DATABASE_URL; empty = no database (in-memory mode). See _helpers.tpl. */}}
+{{- $dbSecret := include "catalog.dbSecretName" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  # The release name, so: helm install catalog ... -> Deployment "catalog"
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "catalog.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # Which pods belong to this Deployment. Must match the pod labels below.
+  # "component: api" keeps them apart from the database pods this chart will also run.
+  selector:
+    matchLabels:
+      {{- include "catalog.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: api
+  # Template for every pod the Deployment creates.
+  template:
+    metadata:
+      labels:
+        {{- include "catalog.labels" . | nindent 8 }}
+        app.kubernetes.io/component: api
+    spec:
+      securityContext:
+        # Refuse to start a container that would run as root. Our image runs as user 10001
+        # (USER in the Dockerfile; a number, so Kubernetes can check it).
+        runAsNonRoot: true
+      {{- if $dbSecret }}
+      # initContainers run one after another, each to the end, BEFORE the app container starts.
+      # If one fails, Kubernetes runs it again (with growing pauses) and the app does not start.
+      # They do the job of Compose's catalog-migrate + depends_on.
+      initContainers:
+        {{- if .Values.postgresql.enabled }}
+        # 1. Wait until the in-cluster database accepts connections (only it can be "not there
+        #    yet"; a managed prod database is always running).
+        - name: wait-for-db
+          # Same image as the database: it contains the pg_isready tool.
+          image: {{ .Values.postgresql.image }}
+          command:
+            - sh
+            - -c
+            - until pg_isready -h {{ .Release.Name }}-postgresql -p 5432 -U catalog; do echo "waiting for the database"; sleep 2; done
+          securityContext:
+            # This image runs as root by default, which runAsNonRoot forbids; 999 is its
+            # "postgres" user.
+            runAsUser: 999
+            allowPrivilegeEscalation: false
+        {{- end }}
+        # 2. Bring the schema up to date. Does nothing if it already is, so it can run on every
+        #    pod start. Same image as the app, so code and migrations always belong together.
+        - name: migrate
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["alembic", "upgrade", "head"]
+          env:
+            {{- include "catalog.databaseEnv" . | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+        {{- if .Values.seed.enabled }}
+        # 3. Load the seed trails (upsert, so running it again changes nothing).
+        - name: seed
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-m", "app.adapters.db.seed"]
+          env:
+            {{- include "catalog.databaseEnv" . | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: catalog
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if $dbSecret }}
+          # Without DATABASE_URL the app uses its in-memory sample trails (app/main.py).
+          env:
+            {{- include "catalog.databaseEnv" . | nindent 12 }}
+          {{- end }}
+          ports:
+            # The port uvicorn listens on (CMD in the Dockerfile). The name lets the probes
+            # and the Service refer to it as "http".
+            - name: http
+              containerPort: 8000
+          securityContext:
+            # The process may never gain more rights than it started with (e.g. via sudo).
+            allowPrivilegeEscalation: false
+          # Liveness: "is the process still working?" After 3 failed checks in a row
+          # Kubernetes restarts the container.
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+          # Readiness: "may this pod get traffic?" While it fails, the Service sends no
+          # requests to the pod (it is Running, but not Ready); nothing is restarted.
+          # TODO step 2.2: /health/ready (also checks the database).
+          readinessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
