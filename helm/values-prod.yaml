@@ -1,11 +1,10 @@
 # Values for production on AKS, namespace "prod" (overrides values.yaml).
-# Used by the CI/CD pipeline (step 1.8), which also sets the image:
+# Used by the CI/CD pipeline (.github/workflows/ci-cd.yml), which also sets the image and,
+# for now, the password of the in-cluster database:
 #
 #   helm upgrade --install catalog helm -f helm/values-prod.yaml -n prod \
-#     --set image.repository=<acr>.azurecr.io/hiking-catalog --set image.tag=<commit SHA>
-#
-# Before the first deploy, the Secret with the database URL must exist in "prod":
-#   kubectl -n prod create secret generic db-catalog --from-literal=DATABASE_URL='postgresql+psycopg://...'
+#     --set image.repository=<acr>.azurecr.io/hiking-catalog --set image.tag=<commit SHA> \
+#     --set postgresql.auth.password=<GitHub environment secret CATALOG_DB_PASSWORD>
 
 # Two pods: if one crashes or is being replaced, the other keeps serving.
 # (On the very first install both run the migrations at the same time; one may fail and is
@@ -28,11 +27,16 @@ resources:
   limits:
     memory: 256Mi
 
-# The database is NOT in the cluster in prod: Azure Database for PostgreSQL (Phase 3).
+# TEMPORARY (step 1.8, until Phase 3): PostgreSQL runs inside the cluster in prod too, like on
+# kind, so the pipeline can be tested before we pay for a managed database. Its data lives on a
+# small Azure disk (no backups, no high availability: fine for now, not for real users).
+# TODO Phase 3: set enabled: false. The catalog then uses Azure Database for PostgreSQL through
+# the Secret below, and CI stops passing postgresql.auth.password.
 postgresql:
-  enabled: false
+  enabled: true
 
 database:
-  # Secret (created by us, not by Helm, so the password never passes through git or CI logs)
-  # with the key DATABASE_URL.
+  # Used only when postgresql.enabled is false (from Phase 3): a Secret, created by us and not
+  # by Helm (so the password never passes through git or CI logs), with the key DATABASE_URL:
+  #   kubectl -n prod create secret generic db-catalog --from-literal=DATABASE_URL='postgresql+psycopg://...'
   existingSecret: db-catalog

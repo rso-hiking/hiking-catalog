@@ -154,17 +154,22 @@ failed" after using a different password): uninstall, then
 
 ### Production (AKS)
 
-Deployed by the CI/CD pipeline (step 1.8) with `values-prod.yaml`; CI sets the image with
+Deployed by the CI/CD pipeline (see CI/CD below) with `values-prod.yaml`; CI sets the image with
 `--set image.repository=<acr>.azurecr.io/hiking-catalog --set image.tag=<commit SHA>`.
-The database Secret must exist in the namespace before the first deploy:
+
+**Temporary (until Phase 3):** prod also runs the in-cluster PostgreSQL (`postgresql.enabled: true`),
+on a small Azure disk. CI passes its password from the GitHub environment secret
+`CATALOG_DB_PASSWORD`. In Phase 3 prod switches to Azure Database for PostgreSQL: set
+`postgresql.enabled: false`, drop the password from CI, and create the Secret `db-catalog` before
+the next deploy:
 
 ```bash
 kubectl -n prod create secret generic db-catalog \
   --from-literal=DATABASE_URL='postgresql+psycopg://catalog:<password>@<host>:5432/catalog'
 ```
 
-Check the prod values without a cluster: `helm lint helm -f helm/values-prod.yaml` and
-`helm template catalog helm -f helm/values-prod.yaml`.
+Check the prod values without a cluster: `helm lint helm -f helm/values-prod.yaml --set postgresql.auth.password=x`
+and `helm template catalog helm -f helm/values-prod.yaml --set postgresql.auth.password=x`.
 
 ### Chart values
 
@@ -177,12 +182,51 @@ Empty cell = the default is used.
 | `image.tag` | `dev` | `dev` | set by CI | Image tag (prod: the git commit SHA). |
 | `image.pullPolicy` | `IfNotPresent` | `Never` | `IfNotPresent` | `Never`: the image must already be on the node (`kind load`). |
 | `resources` | `{}` | | requests `50m` CPU, `128Mi`; limit `256Mi` | CPU/memory of the app container. |
-| `postgresql.enabled` | `false` | `true` | `false` | Run PostgreSQL + PostGIS in the cluster (dev only). |
+| `postgresql.enabled` | `false` | `true` | `true` (temporary, until Phase 3) | Run PostgreSQL + PostGIS in the cluster. |
 | `postgresql.image` | `postgis/postgis:16-3.5` | | | Image of the in-cluster database (also used by `wait-for-db`). |
-| `postgresql.auth.password` | none; required when enabled | via `--set` | | Password of the DB user `catalog`. Avoid `@ : / ? # %` (it goes into the URL as-is). |
+| `postgresql.auth.password` | none; required when enabled | via `--set` | via `--set` from CI | Password of the DB user `catalog`. Avoid `@ : / ? # %` (it goes into the URL as-is). |
 | `postgresql.storage` | `1Gi` | | | Size of the database volume. |
-| `database.existingSecret` | `""` | | `db-catalog` | Secret with the key `DATABASE_URL`; used when `postgresql.enabled` is false. |
+| `database.existingSecret` | `""` | | `db-catalog` (used from Phase 3) | Secret with the key `DATABASE_URL`; used when `postgresql.enabled` is false. |
 | `seed.enabled` | `true` | | | Run the `seed` initContainer. |
+
+## CI/CD
+
+GitHub Actions workflow: `.github/workflows/ci-cd.yml`.
+
+| Event | Jobs |
+|---|---|
+| pull request, push to `dev` | `test`: `ruff check`, `ruff format --check`, `pytest` (unit tests), `helm lint` with dev and prod values |
+| push to `main` (a merged PR `dev` → `main`), or "Run workflow" on `main` | `test`, then `deploy-prod`: build the image, push it to ACR as `hiking-catalog:<commit SHA>`, `helm upgrade --install catalog` into namespace `prod` with `values-prod.yaml` |
+
+The pipeline logs in to Azure with **OIDC**, so no Azure password is stored in GitHub. The managed
+identity `hiking-ci` has a federated credential for this repo + the GitHub environment `prod`.
+Its roles are `AcrPush` on the registry and `Azure Kubernetes Service Cluster User Role` on the cluster.
+
+| Name | Where | Type | Value |
+|---|---|---|---|
+| `AZURE_CLIENT_ID` | org | secret | client ID of the managed identity `hiking-ci` |
+| `AZURE_TENANT_ID` | org | secret | Azure tenant ID |
+| `AZURE_SUBSCRIPTION_ID` | org | secret | Azure subscription ID |
+| `ACR_NAME` | org | variable | `rsohikingacr` (images: `rsohikingacr.azurecr.io/hiking-catalog:<sha>`) |
+| `AKS_RESOURCE_GROUP` | org | variable | `rso-rg` |
+| `AKS_CLUSTER_NAME` | org | variable | `rso-cluster` |
+| `CATALOG_DB_PASSWORD` | environment `prod` of this repo | secret | password of the temporary in-cluster prod database (random; until Phase 3) |
+
+The environment `prod` may only be used from the `main` branch. The AKS cluster must be running
+(`az aks start -g rso-rg -n rso-cluster`), otherwise the deploy job fails.
+
+What is running and from which commit:
+
+```bash
+az aks get-credentials -g rso-rg -n rso-cluster        # once: kubectl context "rso-cluster"
+kubectl --context rso-cluster -n prod get pods,svc
+helm --kube-context rso-cluster -n prod history catalog    # one revision per deploy
+kubectl --context rso-cluster -n prod get deploy catalog -o jsonpath='{.spec.template.spec.containers[0].image}'
+```
+
+Rollback, quick: `helm --kube-context rso-cluster -n prod rollback catalog <revision>` (an older
+revision = the older image tag and values). Clean: revert the bad commit on `main`, and the pipeline
+deploys the result like any other change.
 
 ## Tests
 
