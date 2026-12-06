@@ -6,6 +6,19 @@ Python 3.12, FastAPI, SQLAlchemy + PostgreSQL/PostGIS, Alembic. Clean architectu
 `app/domain` (entities, ports) ← `app/usecases` ← `app/web` (HTTP), with `app/adapters` implementing the ports
 (`memory.py` in-memory, `db/` PostgreSQL).
 
+## Shortcuts (Makefile)
+
+The commands in this README also exist as short `make` targets. `make help` lists them all, and
+`make -n <target>` prints the real commands without running them.
+
+```bash
+make run           # uv run uvicorn ... --port 8001
+make check         # the same checks as CI: ruff lint + format check, pytest, helm lint (dev + prod)
+make db-start      # local PostGIS container catalog-db (creates it the first time)
+make migrate seed  # alembic upgrade head, then the seed trails
+make migration MSG="add difficulty column"   # alembic revision --autogenerate
+```
+
 ## Run locally
 
 ```bash
