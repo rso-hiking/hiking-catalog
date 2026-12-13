@@ -19,7 +19,10 @@ def build_repository(settings: Settings) -> TrailRepository:
     """PostgreSQL when DATABASE_URL is set, otherwise in-memory sample trails (no DB needed)."""
     if settings.database_url:
         engine = create_db_engine(settings.database_url)
+        print(f"Using PostgreSQL database at {settings.database_url}")
         return PostgresTrailRepository(create_session_factory(engine))
+
+    print("Using in-memory sample trails (no database needed)")
     return InMemoryTrailRepository(SAMPLE_TRAILS)
 
 
