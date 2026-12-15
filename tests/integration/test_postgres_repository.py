@@ -143,6 +143,19 @@ def test_get_returns_the_track_in_order(session_factory):
     assert trail.start_point == trail.track[0]
 
 
+def test_is_available_with_a_working_database(session_factory):
+    assert PostgresTrailRepository(session_factory).is_available()
+
+
+def test_is_not_available_when_nothing_listens():
+    # Port 1: nothing listens there, so connecting fails at once ("connection refused").
+    engine = create_db_engine(
+        "postgresql+psycopg://catalog:catalog@localhost:1/catalog"
+    )
+
+    assert not PostgresTrailRepository(create_session_factory(engine)).is_available()
+
+
 def test_get_unknown_id_returns_none(session_factory):
     assert PostgresTrailRepository(session_factory).get(uuid4()) is None
 

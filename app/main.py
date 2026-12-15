@@ -64,6 +64,7 @@ def create_app(
         version="0.1.0",
     )
     app.state.settings = settings
+    app.state.repository = repository  # for the readiness probe (web/health.py)
     app.state.search_trails = SearchTrails(repository)
     app.state.get_trail = GetTrail(repository)
     app.state.import_trails = ImportTrails(repository)

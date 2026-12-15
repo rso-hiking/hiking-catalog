@@ -33,6 +33,9 @@ class InMemoryTrailRepository(TrailRepository):
             trail_id = self._ids.setdefault((trail.source, trail.source_id), uuid4())
             self._trails[trail_id] = trail.as_trail(trail_id)
 
+    def is_available(self) -> bool:
+        return True  # memory is always there
+
 
 def _track(*lon_lat: tuple[float, float]) -> tuple[GeoPoint, ...]:
     """Points written as [lon, lat] like in seed/trails.geojson, turned into GeoPoints."""

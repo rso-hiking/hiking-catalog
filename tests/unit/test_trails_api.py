@@ -145,3 +145,28 @@ def test_trail_id_must_be_a_uuid():
 
 def test_health_live():
     assert client.get("/health/live").json() == {"status": "ok"}
+
+
+def test_health_ready_when_storage_is_available():
+    assert client.get("/health/ready").json() == {
+        "status": "ok",
+        "checks": {"database": "ok"},
+    }
+
+
+class BrokenRepository(InMemoryTrailRepository):
+    """Behaves like a repository whose database is down."""
+
+    def is_available(self) -> bool:
+        return False
+
+
+def test_health_ready_is_503_when_the_database_is_down():
+    broken = TestClient(create_app(BrokenRepository()))
+
+    response = broken.get("/health/ready")
+
+    assert response.status_code == 503
+    assert response.json() == {"status": "unavailable", "checks": {"database": "down"}}
+    # Liveness doesn't check the database: the process itself is fine.
+    assert broken.get("/health/live").status_code == 200

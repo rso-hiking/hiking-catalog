@@ -100,19 +100,35 @@ spec:
           securityContext:
             # The process may never gain more rights than it started with (e.g. via sudo).
             allowPrivilegeEscalation: false
-          # Liveness: "is the process still working?" After 3 failed checks in a row
-          # Kubernetes restarts the container.
+          # Startup: "has the app finished starting?" Until it succeeds once, Kubernetes does
+          # NOT run the other two probes, so a slow start isn't mistaken for a hung process.
+          # Allows up to 30 x 2 s = 60 s; never passing in that time = restart.
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          # Liveness: "is the process still working?" After 3 failed checks in a row (every
+          # 10 s) Kubernetes restarts the container. Only the process, never the database:
+          # restarting the app wouldn't fix a database outage.
           livenessProbe:
             httpGet:
               path: /health/live
               port: http
           # Readiness: "may this pod get traffic?" While it fails, the Service sends no
-          # requests to the pod (it is Running, but not Ready); nothing is restarted.
-          # TODO step 2.2: /health/ready (also checks the database).
+          # requests to the pod (it is Running, but 0/1 Ready); nothing is restarted.
+          # /health/ready runs "SELECT 1" on the database (503 when that fails), so a pod
+          # without its database stops getting requests within ~10 s (2 x 5 s) and gets them
+          # again as soon as the database answers.
           readinessProbe:
             httpGet:
-              path: /health/live
+              path: /health/ready
               port: http
+            periodSeconds: 5
+            failureThreshold: 2
+            # The check may wait up to 3 s for the database (connect_timeout in session.py).
+            timeoutSeconds: 3
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:

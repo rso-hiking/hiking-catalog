@@ -9,9 +9,14 @@ def create_db_engine(database_url: str) -> Engine:
 
     pool_pre_ping: check a pooled connection before using it, so a database restart
     doesn't make the next request fail with "connection closed".
+    connect_timeout: give up connecting after 3 s (PostgreSQL's own setting, passed to the
+    driver). Without it, an unreachable database host can make a request (or the readiness
+    check) hang for a long time instead of failing quickly.
     Creating the engine does not connect yet; the first query does.
     """
-    return create_engine(database_url, pool_pre_ping=True)
+    return create_engine(
+        database_url, pool_pre_ping=True, connect_args={"connect_timeout": 3}
+    )
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:

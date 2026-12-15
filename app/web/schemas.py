@@ -28,6 +28,17 @@ class ErrorResponse(CamelModel):
     )
 
 
+class HealthOut(BaseModel):
+    """Answer of the health endpoints."""
+
+    status: Literal["ok", "unavailable"]
+    checks: dict[str, Literal["ok", "down"]] | None = Field(
+        default=None,
+        description="Result per dependency (only /health/ready)",
+        examples=[{"database": "ok"}],
+    )
+
+
 class GeoPointOut(BaseModel):
     """A point in WGS 84 degrees, as named fields (no [lon, lat] vs [lat, lon] confusion)."""
 

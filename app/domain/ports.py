@@ -28,3 +28,7 @@ class TrailRepository(ABC):
 
         A trail that is updated keeps its id, so links to it (wishlists, plans) keep working.
         """
+
+    @abstractmethod
+    def is_available(self) -> bool:
+        """Can the storage be used right now? Used by the readiness probe (R11)."""

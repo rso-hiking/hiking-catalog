@@ -5,8 +5,9 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from geoalchemy2 import Geography
-from sqlalchemy import ColumnElement, Row, cast, func, select
+from sqlalchemy import ColumnElement, Row, cast, func, select, text
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.models import WGS84, TrailRow
@@ -161,3 +162,13 @@ class PostgresTrailRepository(TrailRepository):
                     )
                 )
                 session.execute(stmt)
+
+    def is_available(self) -> bool:
+        """Run the smallest possible query. Any database error (down, wrong password,
+        network) means "not available"; the readiness probe turns that into a 503."""
+        try:
+            with self._session_factory() as session:
+                session.execute(text("SELECT 1"))
+            return True
+        except SQLAlchemyError:
+            return False
