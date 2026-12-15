@@ -25,6 +25,11 @@ spec:
       labels:
         {{- include "catalog.labels" . | nindent 8 }}
         app.kubernetes.io/component: api
+      annotations:
+        # A hash of the rendered ConfigMap. The app reads its config only at startup, so after a
+        # config change the pods must restart. When a value changes, this hash changes, so the
+        # pod template changes, and Kubernetes replaces the pods (rolling update) by itself.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       securityContext:
         # Refuse to start a container that would run as root. Our image runs as user 10001
@@ -82,6 +87,11 @@ spec:
           env:
             {{- include "catalog.databaseEnv" . | nindent 12 }}
           {{- end }}
+          # The ConfigMap's app.yaml appears as the file /config/app.yaml (read-only).
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
           ports:
             # The port uvicorn listens on (CMD in the Dockerfile). The name lets the probes
             # and the Service refer to it as "http".
@@ -105,3 +115,7 @@ spec:
               port: http
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ .Release.Name }}-config

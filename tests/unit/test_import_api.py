@@ -3,6 +3,7 @@
 from fastapi.testclient import TestClient
 
 from app.adapters.memory import InMemoryTrailRepository
+from app.config import Settings
 from app.main import create_app
 
 
@@ -32,9 +33,10 @@ def collection(*features):
     return {"type": "FeatureCollection", "features": list(features)}
 
 
-def new_client() -> TestClient:
+def new_client(import_enabled: bool = True) -> TestClient:
     """A fresh app with an empty catalog for every test (imports change the data)."""
-    return TestClient(create_app(InMemoryTrailRepository()))
+    settings = Settings(_env_file=None, feature_trail_import=import_enabled)
+    return TestClient(create_app(InMemoryTrailRepository(), settings))
 
 
 def test_import_then_search_finds_the_trail():
@@ -79,3 +81,22 @@ def test_wrong_format_gives_422():
         == 422
     )
     assert client.post("/trails/import", json={"features": []}).status_code == 422
+
+
+def test_import_is_refused_when_the_feature_flag_is_off():
+    client = new_client(import_enabled=False)
+
+    response = client.post("/trails/import", json=collection(feature()))
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "FEATURE_DISABLED"
+    assert client.get("/trails").json() == []
+
+
+def test_features_endpoint_shows_the_flag():
+    assert new_client(import_enabled=True).get("/config/features").json() == {
+        "trailImport": True
+    }
+    assert new_client(import_enabled=False).get("/config/features").json() == {
+        "trailImport": False
+    }

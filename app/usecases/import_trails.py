@@ -1,8 +1,12 @@
 """Use case: import trails from a source (the seed file, the admin import endpoint)."""
 
+import logging
+
 from app.domain.entities import ImportedTrail
 from app.domain.errors import InvalidTrail
 from app.domain.ports import TrailRepository
+
+logger = logging.getLogger(__name__)
 
 
 class ImportTrails:
@@ -30,4 +34,5 @@ class ImportTrails:
             seen.add(key)
 
         self._repository.upsert(trails)
+        logger.info("Imported %d trails", len(trails))
         return len(trails)

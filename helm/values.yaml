@@ -17,6 +17,17 @@ image:
   #   Always       = check the registry on every pod start
   pullPolicy: IfNotPresent
 
+# Non-secret settings of the service, written into a ConfigMap (templates/configmap.yaml) and
+# read by the app from /config/app.yaml. All settings: README -> Configuration.
+config:
+  # DEBUG, INFO, WARNING or ERROR. DEBUG also logs every search.
+  logLevel: INFO
+  # Feature flags: optional features that can be switched on/off per environment.
+  features:
+    # POST /trails/import. Off by default: until Phase 3 there is no login, so anyone who can
+    # reach the API could import trails.
+    trailImport: false
+
 # CPU/memory for the app container. {} = no requests/limits (fine on a laptop).
 # Example (values-prod.yaml): {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 256Mi}}
 resources: {}

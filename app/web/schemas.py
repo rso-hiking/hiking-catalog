@@ -209,3 +209,11 @@ class ImportResultOut(CamelModel):
     imported: int = Field(
         description="How many trails were inserted or updated", examples=[6]
     )
+
+
+# ---- config ----
+class FeaturesOut(CamelModel):
+    trail_import: bool = Field(
+        description="POST /trails/import is allowed (feature flag FEATURE_TRAIL_IMPORT)",
+        examples=[False],
+    )

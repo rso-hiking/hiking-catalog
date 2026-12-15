@@ -32,12 +32,39 @@ With `DATABASE_URL` set (env var or `.env`) it uses PostgreSQL; see Database bel
 
 ## Configuration
 
-All settings are in `app/config.py` and read from environment variables (or a `.env` file in the repo
-root for local runs; real env vars take precedence). Template: `.env.example`.
+All settings are in `app/config.py` (pydantic-settings). Each one can come from four places;
+the first one that has it wins:
 
-| Variable | Default | Description |
-|---|---|---|
-| `DATABASE_URL` | *(unset)* | SQLAlchemy URL of the catalog DB, e.g. `postgresql+psycopg://catalog:catalog@localhost:5432/catalog`. Unset = in-memory sample trails. Also used by Alembic and the seed script. |
+1. **environment variables** (in Kubernetes the secret `DATABASE_URL` comes from a Secret as an
+   environment variable),
+2. a **`.env` file** in the repo root (local runs only; template: `.env.example`; never in the image),
+3. the **YAML file `/config/app.yaml`**: in Kubernetes the chart's ConfigMap
+   (`helm/templates/configmap.yaml`, filled from the `config.*` chart values). Another path
+   can be set with `CONFIG_FILE`; a missing file is skipped,
+4. the **defaults** below.
+
+Settings are read once at startup. In Kubernetes, `helm upgrade --set config.logLevel=DEBUG`
+changes the ConfigMap, and the pods restart by themselves (checksum annotation). Every setting
+of every service: `hiking-platform/docs/config-reference.md`.
+
+| Variable (env) | YAML key / chart value | Default | Description |
+|---|---|---|---|
+| `DATABASE_URL` | none (secret, env only) | *(unset)* | SQLAlchemy URL of the catalog DB, e.g. `postgresql+psycopg://catalog:catalog@localhost:5432/catalog`. Unset = in-memory sample trails. Also used by Alembic and the seed script. |
+| `LOG_LEVEL` | `log_level` / `config.logLevel` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR`. `DEBUG` also logs every search. |
+| `FEATURE_TRAIL_IMPORT` | `feature_trail_import` / `config.features.trailImport` | `false` | Feature flag: allow `POST /trails/import` (else `403`). On in dev, off in prod until the gateway checks for an admin login (Phase 3). |
+| `CONFIG_FILE` | | `/config/app.yaml` | Where the YAML config file is. |
+
+Feature flags can be read at `GET /config/features` (the UI uses it to hide features).
+
+**Demo (on kind):**
+
+```bash
+curl localhost:8001/config/features                       # {"trailImport":true} (dev values)
+helm upgrade catalog hiking-catalog/helm -f hiking-catalog/helm/values-dev.yaml \
+  --set postgresql.auth.password="$CATALOG_DB_PASSWORD" --set config.features.trailImport=false \
+  -n dev --kube-context kind-rso                          # pods restart by themselves
+curl localhost:8001/config/features                       # {"trailImport":false} (port-forward again)
+```
 
 ## Database
 
@@ -201,6 +228,8 @@ Empty cell = the default is used.
 | `postgresql.storage` | `1Gi` | | | Size of the database volume. |
 | `database.existingSecret` | `""` | | `db-catalog` (used from Phase 3) | Secret with the key `DATABASE_URL`; used when `postgresql.enabled` is false. |
 | `seed.enabled` | `true` | | | Run the `seed` initContainer. |
+| `config.logLevel` | `INFO` | `DEBUG` | `INFO` | Log level (ConfigMap, see Configuration). |
+| `config.features.trailImport` | `false` | `true` | `false` | Feature flag for `POST /trails/import`. |
 
 ## CI/CD
 

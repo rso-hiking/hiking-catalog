@@ -4,6 +4,8 @@ The only place that knows which concrete adapters are used. It builds them,
 injects them into the use cases and creates the FastAPI app.
 """
 
+import logging
+
 from fastapi import FastAPI
 
 from app.adapters.db.repository import PostgresTrailRepository
@@ -14,28 +16,54 @@ from app.domain.ports import TrailRepository
 from app.usecases.get_trail import GetTrail
 from app.usecases.import_trails import ImportTrails
 from app.usecases.search_trails import SearchTrails
-from app.web import health, routes
+from app.web import features, health, routes
 from app.web.errors import register_error_handlers
+
+logger = logging.getLogger(__name__)
+
+
+def configure_logging(level: str) -> None:
+    """Plain text logs to stdout (structured JSON logs come in Phase 5).
+
+    All our loggers are named app.<module> (logging.getLogger(__name__)), so one level on the
+    "app" logger controls all of them. uvicorn's own logs are not affected.
+    """
+    logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("app").setLevel(level)
 
 
 def build_repository(settings: Settings) -> TrailRepository:
     """PostgreSQL when DATABASE_URL is set, otherwise in-memory sample trails (no DB needed)."""
     if settings.database_url:
+        # Never log the URL itself: it contains the database password.
+        logger.info("Storage: PostgreSQL")
         engine = create_db_engine(settings.database_url)
         return PostgresTrailRepository(create_session_factory(engine))
+    logger.info("Storage: in-memory sample trails (DATABASE_URL is not set)")
     return InMemoryTrailRepository(SAMPLE_TRAILS)
 
 
-def create_app(repository: TrailRepository | None = None) -> FastAPI:
-    """Build the app. Tests can pass their own repository."""
+def create_app(
+    repository: TrailRepository | None = None, settings: Settings | None = None
+) -> FastAPI:
+    """Build the app. Tests can pass their own repository and settings."""
+    if settings is None:
+        settings = Settings()
+    configure_logging(settings.log_level)
+    logger.info(
+        "Config: log level %s, feature trail_import=%s",
+        settings.log_level,
+        settings.feature_trail_import,
+    )
     if repository is None:
-        repository = build_repository(Settings())
+        repository = build_repository(settings)
 
     app = FastAPI(
         title="Catalog service",
         description="Search hiking trails in Slovenia.",
         version="0.1.0",
     )
+    app.state.settings = settings
     app.state.search_trails = SearchTrails(repository)
     app.state.get_trail = GetTrail(repository)
     app.state.import_trails = ImportTrails(repository)
@@ -43,6 +71,7 @@ def create_app(repository: TrailRepository | None = None) -> FastAPI:
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(routes.router)
+    app.include_router(features.router)
     return app
 
 

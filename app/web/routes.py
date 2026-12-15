@@ -10,6 +10,7 @@ from app.domain.entities import Difficulty, GeoCircle, GeoPoint, TrailSearchCrit
 from app.usecases.get_trail import GetTrail
 from app.usecases.import_trails import ImportTrails
 from app.usecases.search_trails import SearchTrails
+from app.web.errors import FeatureDisabled
 from app.web.schemas import (
     ErrorResponse,
     ImportResultOut,
@@ -38,6 +39,11 @@ def get_trail_use_case(request: Request) -> GetTrail:
 
 
 def import_trails_use_case(request: Request) -> ImportTrails:
+    """The import use case, but only if the feature flag allows it (else 403)."""
+    if not request.app.state.settings.feature_trail_import:
+        raise FeatureDisabled(
+            "Trail import is switched off here (feature flag FEATURE_TRAIL_IMPORT)."
+        )
     return request.app.state.import_trails
 
 
@@ -180,10 +186,14 @@ def get_trail_geojson(
     tags=["import"],
     summary="Import trails (admin)",
     responses={
+        403: {
+            "model": ErrorResponse,
+            "description": "Import is switched off (feature flag FEATURE_TRAIL_IMPORT)",
+        },
         422: {
             "model": ErrorResponse,
             "description": "A trail breaks a rule (nothing was saved)",
-        }
+        },
     },
 )
 def import_trails(

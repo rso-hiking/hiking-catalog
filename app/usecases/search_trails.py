@@ -1,7 +1,11 @@
 """Use case: search the trail catalog."""
 
+import logging
+
 from app.domain.entities import Trail, TrailSearchCriteria
 from app.domain.ports import TrailRepository
+
+logger = logging.getLogger(__name__)
 
 
 class SearchTrails:
@@ -15,4 +19,7 @@ class SearchTrails:
         self._repository = repository
 
     def execute(self, criteria: TrailSearchCriteria) -> list[Trail]:
-        return self._repository.search(criteria)
+        trails = self._repository.search(criteria)
+        # Only visible with LOG_LEVEL=DEBUG (one line per search would be too much in prod).
+        logger.debug("Search %s found %d trails", criteria, len(trails))
+        return trails
