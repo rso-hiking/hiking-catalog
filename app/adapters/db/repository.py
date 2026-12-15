@@ -1,12 +1,54 @@
 """PostgreSQL implementation of the TrailRepository port."""
 
+import json
+from typing import Any
+from uuid import UUID
+
 from geoalchemy2 import Geography
-from sqlalchemy import ColumnElement, cast, func, select
+from sqlalchemy import ColumnElement, Row, cast, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.adapters.db.models import WGS84, TrailRow
-from app.domain.entities import Difficulty, GeoPoint, Trail, TrailSearchCriteria
+from app.domain.entities import (
+    Difficulty,
+    GeoPoint,
+    Trail,
+    TrailDetail,
+    TrailSearchCriteria,
+)
 from app.domain.ports import TrailRepository
+
+# The columns a domain Trail needs (search and detail). The track is NOT in here: it can be
+# big (hundreds of points), so only get() loads it.
+# The start point is read as two plain numbers: in WGS 84, ST_X is the longitude and ST_Y the
+# latitude (x/y = lon/lat, the same order as GeoJSON).
+_TRAIL_COLUMNS = (
+    TrailRow.id,
+    TrailRow.name,
+    TrailRow.region,
+    TrailRow.length_km,
+    TrailRow.ascent_m,
+    TrailRow.descent_m,
+    TrailRow.difficulty,
+    TrailRow.duration_min,
+    func.ST_Y(TrailRow.start_point).label("start_lat"),
+    func.ST_X(TrailRow.start_point).label("start_lon"),
+)
+
+
+def _trail_fields(row: Row[Any]) -> dict[str, Any]:
+    """Translate a database row (the _TRAIL_COLUMNS) into the fields of a domain Trail."""
+    return {
+        "id": row.id,
+        "name": row.name,
+        "region": row.region,
+        "length_km": row.length_km,
+        "ascent_m": row.ascent_m,
+        "descent_m": row.descent_m,
+        "difficulty": Difficulty(row.difficulty),
+        "duration_min": row.duration_min,
+        "start_point": GeoPoint(lat=row.start_lat, lon=row.start_lon),
+    }
 
 
 def _conditions(criteria: TrailSearchCriteria) -> list[ColumnElement[bool]]:
@@ -51,41 +93,26 @@ class PostgresTrailRepository(TrailRepository):
         self._session_factory = session_factory
 
     def search(self, criteria: TrailSearchCriteria) -> list[Trail]:
-        # Select only the columns the domain Trail needs. The track can be big
-        # (hundreds of points), so we don't load it for a list.
-        # The start point is read as two plain numbers: in WGS 84, ST_X is the longitude
-        # and ST_Y the latitude (x/y = lon/lat, the same order as GeoJSON).
         stmt = (
-            select(
-                TrailRow.id,
-                TrailRow.name,
-                TrailRow.region,
-                TrailRow.length_km,
-                TrailRow.ascent_m,
-                TrailRow.descent_m,
-                TrailRow.difficulty,
-                TrailRow.duration_min,
-                func.ST_Y(TrailRow.start_point).label("start_lat"),
-                func.ST_X(TrailRow.start_point).label("start_lon"),
-            )
+            select(*_TRAIL_COLUMNS)
             .where(*_conditions(criteria))
             .order_by(TrailRow.name)
         )
-
         with self._session_factory() as session:
             rows = session.execute(stmt).all()
+        return [Trail(**_trail_fields(row)) for row in rows]
 
-        return [
-            Trail(
-                id=row.id,
-                name=row.name,
-                region=row.region,
-                length_km=row.length_km,
-                ascent_m=row.ascent_m,
-                descent_m=row.descent_m,
-                difficulty=Difficulty(row.difficulty),
-                duration_min=row.duration_min,
-                start_point=GeoPoint(lat=row.start_lat, lon=row.start_lon),
-            )
-            for row in rows
-        ]
+    def get(self, trail_id: UUID) -> TrailDetail | None:
+        # ST_AsGeoJSON turns the track into GeoJSON text:
+        #   {"type":"LineString","coordinates":[[lon, lat], [lon, lat], ...]}
+        stmt = select(
+            *_TRAIL_COLUMNS, func.ST_AsGeoJSON(TrailRow.track).label("track_geojson")
+        ).where(TrailRow.id == trail_id)
+        with self._session_factory() as session:
+            row = session.execute(stmt).one_or_none()
+        if row is None:
+            return None
+
+        coordinates = json.loads(row.track_geojson)["coordinates"]
+        track = tuple(GeoPoint(lat=lat, lon=lon) for lon, lat in coordinates)
+        return TrailDetail(**_trail_fields(row), track=track)

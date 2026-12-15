@@ -6,6 +6,7 @@ TEST_DATABASE_URL is set, so `uv run pytest` works without Docker. See README "T
 
 import os
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -124,6 +125,26 @@ def test_start_point_is_first_point_of_track(session_factory):
     [trail] = PostgresTrailRepository(session_factory).search(TrailSearchCriteria())
 
     assert trail.start_point == GeoPoint(lat=46.05, lon=14.50)
+
+
+def test_get_returns_the_track_in_order(session_factory):
+    upsert_trails(session_factory, [SHORT])
+    repository = PostgresTrailRepository(session_factory)
+    [found] = repository.search(TrailSearchCriteria())
+
+    trail = repository.get(found.id)
+
+    # SHORT's track in GeoJSON is [[14.50, 46.05], [14.51, 46.06]] ([lon, lat]).
+    assert trail is not None
+    assert trail.track == (
+        GeoPoint(lat=46.05, lon=14.50),
+        GeoPoint(lat=46.06, lon=14.51),
+    )
+    assert trail.start_point == trail.track[0]
+
+
+def test_get_unknown_id_returns_none(session_factory):
+    assert PostgresTrailRepository(session_factory).get(uuid4()) is None
 
 
 def test_upsert_twice_updates_instead_of_duplicating(session_factory):

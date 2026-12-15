@@ -6,10 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.adapters.memory import InMemoryTrailRepository
-from app.domain.entities import Difficulty, GeoPoint, Trail
+from app.domain.entities import Difficulty, GeoPoint, TrailDetail
 from app.main import create_app
 
-TRAIL = Trail(
+TRAIL = TrailDetail(
     id=uuid4(),
     name="Test trail",
     region="Test region",
@@ -19,6 +19,7 @@ TRAIL = Trail(
     difficulty=Difficulty.MODERATE,
     duration_min=120,
     start_point=GeoPoint(lat=46.1165, lon=14.458),
+    track=(GeoPoint(lat=46.1165, lon=14.458), GeoPoint(lat=46.12, lon=14.4593)),
 )
 
 client = TestClient(create_app(InMemoryTrailRepository([TRAIL])))
@@ -85,6 +86,61 @@ def test_invalid_filters_are_rejected(params):
     response = client.get("/trails", params=params)
 
     assert response.status_code == 422
+
+
+def test_trail_detail_includes_the_track():
+    response = client.get(f"/trails/{TRAIL.id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["name"] == "Test trail"
+    assert body["durationMin"] == 120
+    assert body["track"] == [
+        {"lat": 46.1165, "lon": 14.458},
+        {"lat": 46.12, "lon": 14.4593},
+    ]
+
+
+def test_trail_geojson_is_a_feature_with_lon_lat_coordinates():
+    response = client.get(f"/trails/{TRAIL.id}/geojson")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/geo+json"
+    assert response.json() == {
+        "type": "Feature",
+        "id": str(TRAIL.id),
+        "geometry": {
+            "type": "LineString",
+            # GeoJSON order: [longitude, latitude]
+            "coordinates": [[14.458, 46.1165], [14.4593, 46.12]],
+        },
+        "properties": {
+            "name": "Test trail",
+            "region": "Test region",
+            "lengthKm": 5.0,
+            "ascentM": 200,
+            "descentM": 20,
+            "difficulty": "moderate",
+            "durationMin": 120,
+        },
+    }
+
+
+@pytest.mark.parametrize("path", ["/trails/{id}", "/trails/{id}/geojson"])
+def test_unknown_trail_gives_404_with_error_body(path):
+    unknown = "00000000-0000-0000-0000-000000000000"
+
+    response = client.get(path.format(id=unknown))
+
+    assert response.status_code == 404
+    assert response.json() == {
+        "code": "TRAIL_NOT_FOUND",
+        "message": f"No trail with id {unknown}.",
+    }
+
+
+def test_trail_id_must_be_a_uuid():
+    assert client.get("/trails/not-a-uuid").status_code == 422
 
 
 def test_health_live():

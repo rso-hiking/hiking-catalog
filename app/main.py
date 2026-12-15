@@ -11,8 +11,10 @@ from app.adapters.db.session import create_db_engine, create_session_factory
 from app.adapters.memory import SAMPLE_TRAILS, InMemoryTrailRepository
 from app.config import Settings
 from app.domain.ports import TrailRepository
+from app.usecases.get_trail import GetTrail
 from app.usecases.search_trails import SearchTrails
 from app.web import health, routes
+from app.web.errors import register_error_handlers
 
 
 def build_repository(settings: Settings) -> TrailRepository:
@@ -34,7 +36,9 @@ def create_app(repository: TrailRepository | None = None) -> FastAPI:
         version="0.1.0",
     )
     app.state.search_trails = SearchTrails(repository)
+    app.state.get_trail = GetTrail(repository)
 
+    register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(routes.router)
     return app

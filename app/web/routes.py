@@ -1,19 +1,36 @@
 """HTTP endpoints for trails. Thin layer: parse the request, call a use case, shape the response."""
 
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from fastapi.responses import JSONResponse
 
 from app.domain.entities import Difficulty, GeoCircle, GeoPoint, TrailSearchCriteria
+from app.usecases.get_trail import GetTrail
 from app.usecases.search_trails import SearchTrails
-from app.web.schemas import TrailOut
+from app.web.schemas import ErrorResponse, TrailDetailOut, TrailFeatureOut, TrailOut
 
 router = APIRouter(tags=["trails"])
 
 
-def get_search_trails(request: Request) -> SearchTrails:
-    """Hand the route the use case built in main.py (stored on app.state)."""
+class GeoJSONResponse(JSONResponse):
+    """JSON with the official GeoJSON media type, so tools know what they get."""
+
+    media_type = "application/geo+json"
+
+
+# The use cases built in main.py (stored on app.state), handed to the routes by Depends.
+def search_trails_use_case(request: Request) -> SearchTrails:
     return request.app.state.search_trails
+
+
+def get_trail_use_case(request: Request) -> GetTrail:
+    return request.app.state.get_trail
+
+
+TrailId = Annotated[UUID, Path(description="The trail's id (from the search results)")]
+NOT_FOUND = {404: {"model": ErrorResponse, "description": "No trail with this id"}}
 
 
 def search_criteria(
@@ -114,8 +131,33 @@ def search_criteria(
 
 @router.get("/trails", summary="Search trails")
 def search_trails(
-    search: Annotated[SearchTrails, Depends(get_search_trails)],
+    search: Annotated[SearchTrails, Depends(search_trails_use_case)],
     criteria: Annotated[TrailSearchCriteria, Depends(search_criteria)],
 ) -> list[TrailOut]:
-    """Returns trails matching ALL given filters, ordered by name. Without filters, returns all trails."""
+    """Returns trails matching ALL given filters, ordered by name. Without filters, returns all
+    trails. The results don't include the track (see GET /trails/{trail_id})."""
     return [TrailOut.from_entity(trail) for trail in search.execute(criteria)]
+
+
+@router.get(
+    "/trails/{trail_id}", summary="Get one trail with its track", responses=NOT_FOUND
+)
+def get_trail(
+    get: Annotated[GetTrail, Depends(get_trail_use_case)], trail_id: TrailId
+) -> TrailDetailOut:
+    """All data of one trail, including its route as a list of points."""
+    return TrailDetailOut.from_entity(get.execute(trail_id))
+
+
+@router.get(
+    "/trails/{trail_id}/geojson",
+    summary="Get one trail as GeoJSON",
+    response_class=GeoJSONResponse,
+    responses=NOT_FOUND,
+)
+def get_trail_geojson(
+    get: Annotated[GetTrail, Depends(get_trail_use_case)], trail_id: TrailId
+) -> TrailFeatureOut:
+    """The trail as a GeoJSON Feature (media type application/geo+json): the format map
+    libraries and GIS tools read directly. Coordinates are [longitude, latitude]."""
+    return TrailFeatureOut.from_entity(get.execute(trail_id))

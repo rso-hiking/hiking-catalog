@@ -61,6 +61,17 @@ class Trail:
 
 
 @dataclass(frozen=True)
+class TrailDetail(Trail):
+    """A trail together with its whole route: what the detail page and the map need.
+
+    Search results don't need the track, so the Postgres repository loads it only here.
+    """
+
+    # The route as points in walking order; the first one is the start point.
+    track: tuple[GeoPoint, ...]
+
+
+@dataclass(frozen=True)
 class TrailSearchCriteria:
     """What the user is searching for. A field set to None means "don't filter on it".
 

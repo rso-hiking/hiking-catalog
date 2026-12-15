@@ -9,7 +9,7 @@ from app.domain.entities import (
     Difficulty,
     GeoCircle,
     GeoPoint,
-    Trail,
+    TrailDetail,
     TrailSearchCriteria,
 )
 from app.usecases.search_trails import SearchTrails
@@ -26,8 +26,8 @@ def make_trail(
     difficulty: Difficulty = Difficulty.EASY,
     duration_min: int = 60,
     start_point: GeoPoint = LJUBLJANA,
-) -> Trail:
-    return Trail(
+) -> TrailDetail:
+    return TrailDetail(
         id=uuid4(),
         name=name,
         region=region,
@@ -37,6 +37,7 @@ def make_trail(
         difficulty=difficulty,
         duration_min=duration_min,
         start_point=start_point,
+        track=(start_point, GeoPoint(lat=start_point.lat + 0.01, lon=start_point.lon)),
     )
 
 
@@ -45,7 +46,7 @@ MEDIUM = make_trail("Medium", 8.0)
 LONG = make_trail("Long", 20.0)
 
 
-def make_use_case(*trails: Trail) -> SearchTrails:
+def make_use_case(*trails: TrailDetail) -> SearchTrails:
     return SearchTrails(InMemoryTrailRepository(trails))
 
 
