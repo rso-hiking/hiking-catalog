@@ -12,6 +12,8 @@ EARTH_RADIUS_KM = 6371.0088
 
 
 class Difficulty(StrEnum):
+    """How demanding a trail is: easy, moderate or hard."""
+
     EASY = "easy"
     MODERATE = "moderate"
     HARD = "hard"

@@ -71,7 +71,7 @@ class TrailPropertiesOut(CamelModel):
     length_km: float = Field(description="Total length in kilometres", examples=[6.5])
     ascent_m: int = Field(description="Total ascent in metres", examples=[450])
     descent_m: int = Field(description="Total descent in metres", examples=[60])
-    difficulty: Difficulty
+    difficulty: Difficulty = Field(examples=["easy"])
     duration_min: int = Field(
         description="Estimated walking time in minutes, one way, without breaks",
         examples=[90],
@@ -81,7 +81,9 @@ class TrailPropertiesOut(CamelModel):
 class TrailOut(TrailPropertiesOut):
     """A hiking trail as returned by the search (without its track)."""
 
-    id: UUID
+    id: UUID = Field(
+        description="The trail's id", examples=["6f1c2a3e-1b7d-4c1a-9f2e-0a1b2c3d4e01"]
+    )
     start_point: GeoPointOut = Field(
         description="Where the trail starts (the first point of its track)"
     )
@@ -100,7 +102,8 @@ class TrailDetailOut(TrailOut):
     """One trail with its whole route."""
 
     track: list[GeoPointOut] = Field(
-        description="The route in walking order; the first point is startPoint"
+        description="The route in walking order; the first point is startPoint",
+        examples=[[{"lat": 46.1165, "lon": 14.458}, {"lat": 46.12, "lon": 14.4593}]],
     )
 
     @classmethod
@@ -128,7 +131,9 @@ class TrailFeatureOut(BaseModel):
     QGIS, geojson.io, ... can open it as it is."""
 
     type: Literal["Feature"] = "Feature"
-    id: UUID
+    id: UUID = Field(
+        description="The trail's id", examples=["6f1c2a3e-1b7d-4c1a-9f2e-0a1b2c3d4e01"]
+    )
     geometry: LineStringOut
     properties: TrailPropertiesOut
 
@@ -208,6 +213,41 @@ class TrailFeatureIn(BaseModel):
 
 class TrailFeatureCollectionIn(BaseModel):
     """Trails to import, as a GeoJSON FeatureCollection (one Feature per trail)."""
+
+    # A complete example request for /docs ("Try it out" starts from it).
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "type": "FeatureCollection",
+                    "features": [
+                        {
+                            "type": "Feature",
+                            "properties": {
+                                "source": "manual",
+                                "sourceId": "smarna-gora-tacen",
+                                "name": "Šmarna gora from Tacen",
+                                "region": "Osrednjeslovenska",
+                                "lengthKm": 2.5,
+                                "ascentM": 360,
+                                "descentM": 10,
+                                "difficulty": "easy",
+                                "durationMin": 60,
+                            },
+                            "geometry": {
+                                "type": "LineString",
+                                "coordinates": [
+                                    [14.458, 46.1165],
+                                    [14.4593, 46.12],
+                                    [14.4631, 46.1283],
+                                ],
+                            },
+                        }
+                    ],
+                }
+            ]
+        }
+    )
 
     type: Literal["FeatureCollection"]
     features: list[TrailFeatureIn]

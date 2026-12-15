@@ -86,6 +86,16 @@ def test_invalid_filters_are_rejected(params):
     response = client.get("/trails", params=params)
 
     assert response.status_code == 422
+    assert response.json()["code"] == "VALIDATION_ERROR"
+
+
+def test_validation_error_message_names_the_parameter():
+    response = client.get("/trails", params={"maxLengthKm": 0})
+
+    assert response.json() == {
+        "code": "VALIDATION_ERROR",
+        "message": "query.maxLengthKm: Input should be greater than 0",
+    }
 
 
 def test_trail_detail_includes_the_track():

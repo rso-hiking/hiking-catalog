@@ -121,7 +121,8 @@ helm/
 ├── values-prod.yaml        # AKS: 2 pods, resources, database URL from an existing Secret
 └── templates/
     ├── _helpers.tpl        # shared labels, name of the DB Secret, the DATABASE_URL env variable
-    ├── deployment.yaml     # the pods: initContainers (wait-for-db → migrate → seed), then the app
+    ├── deployment.yaml     # the pods: initContainers (wait-for-db → migrate → seed), then the app with probes
+    ├── configmap.yaml      # non-secret settings as /config/app.yaml (see Configuration)
     ├── service.yaml        # ClusterIP Service "catalog", port 8000
     ├── secret.yaml         # only with in-cluster PostgreSQL: password + DATABASE_URL
     ├── postgresql.yaml     # only with in-cluster PostgreSQL: StatefulSet (PostGIS) + Service + volume
@@ -143,6 +144,19 @@ before the next one starts; if one fails, Kubernetes runs it again and the app d
    `depends_on: condition: service_healthy` in Compose.
 2. `migrate`: `alembic upgrade head` (does nothing when the schema is already up to date).
 3. `seed` (if `seed.enabled`): upserts `seed/trails.geojson`.
+
+**Probes** (R11) of the app container:
+
+| Probe | Endpoint | Settings | Failing means |
+|---|---|---|---|
+| startup | `/health/live` | every 2 s, up to 30 times (60 s) | still starting; the other probes wait. Never passing = restart |
+| liveness | `/health/live` | every 10 s, 3 failures | the process hangs: restart the container |
+| readiness | `/health/ready` | every 5 s, 2 failures, 3 s timeout | no database: the pod gets no traffic (`0/1 Ready`), no restart |
+
+Demo on kind: `kubectl --context kind-rso -n dev scale statefulset catalog-postgresql --replicas=0`
+→ within ~10 s the catalog pod shows `0/1` and `/health/ready` answers `503`; `--replicas=1` → `1/1`
+again, with 0 restarts. (`kubectl port-forward` talks to the pod directly, so it still reaches an
+unready pod; the Service doesn't.)
 
 ### Local kind cluster
 
@@ -284,8 +298,34 @@ uv run ruff check . && uv run ruff format .
 
 ## API
 
+Full, interactive documentation: `/docs` (Swagger UI) and `/openapi.json`. `make openapi` writes
+the same document to `openapi.json`; CI keeps it as a build artifact of every run (Actions tab ->
+the run -> Artifacts -> `openapi`).
+
 | Method | Path | Description |
 |---|---|---|
-| GET | `/trails?maxLengthKm=` | Search trails (ordered by name); each trail includes its `startPoint` (`lat`, `lon` in WGS 84) |
-| GET | `/health/live` | Liveness probe |
-| GET | `/docs`, `/openapi.json` | API documentation |
+| GET | `/trails` | Search trails, ordered by name. Optional filters (all must match): `region`, `difficulty`, `maxLengthKm`, `maxAscentM`, `maxDurationMin`, and `lat` + `lon` + `radiusKm` together (trails that start within that distance). No track in the results. |
+| GET | `/trails/{trail_id}` | One trail with its `track` (list of `{lat, lon}` points). `404` if unknown. |
+| GET | `/trails/{trail_id}/geojson` | The same trail as a GeoJSON Feature (`application/geo+json`, coordinates `[lon, lat]`), for map libraries and GIS tools. |
+| POST | `/trails/import` | Admin: insert or update trails from a GeoJSON FeatureCollection (same format as `seed/trails.geojson`), by `source` + `sourceId`. All or nothing. `403` unless `FEATURE_TRAIL_IMPORT` is on. |
+| GET | `/config/features` | Feature flags, e.g. `{"trailImport": false}`. |
+| GET | `/health/live` | Liveness probe: `200` while the process runs. |
+| GET | `/health/ready` | Readiness probe: `200` when the database answers `SELECT 1`, else `503`. |
+| GET | `/docs`, `/openapi.json` | API documentation. |
+
+JSON field names are camelCase. Every error has the shape `{"code": "...", "message": "..."}`:
+
+| Code | Status | When |
+|---|---|---|
+| `VALIDATION_ERROR` | 422 | Wrong or missing parameters/body (e.g. `maxLengthKm=0`, `lat` without `radiusKm`) |
+| `TRAIL_NOT_FOUND` | 404 | Unknown trail id |
+| `INVALID_TRAIL` | 422 | An imported trail breaks a rule (track with fewer than 2 points, the same trail twice) |
+| `FEATURE_DISABLED` | 403 | The endpoint's feature flag is off |
+
+```bash
+curl "localhost:8001/trails?difficulty=hard&maxDurationMin=400"
+curl "localhost:8001/trails?lat=46.05&lon=14.51&radiusKm=30"        # near Ljubljana
+curl localhost:8001/trails/<id>/geojson > trail.geojson              # open on geojson.io
+curl -X POST localhost:8001/trails/import -H 'content-type: application/json' \
+  --data @seed/trails.geojson                                         # needs FEATURE_TRAIL_IMPORT=true
+```

@@ -42,6 +42,11 @@ test-db: ## all tests, including the database tests on catalog_test (needs db-st
 	docker exec $(DB_CONTAINER) createdb -U catalog catalog_test 2>/dev/null || true
 	TEST_DATABASE_URL=$(TEST_DB_URL) uv run pytest
 
+##@ API documentation
+.PHONY: openapi
+openapi: ## write the OpenAPI document to openapi.json (same as /openapi.json)
+	uv run python -m scripts.export_openapi openapi.json
+
 ##@ Database (local container catalog-db on port 5432)
 .PHONY: db-start db-stop migrate migration migrate-check seed psql
 # "docker start" works once the container exists; the first time it fails, so we create it.

@@ -3,14 +3,14 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import JSONResponse
 
 from app.domain.entities import Difficulty, GeoCircle, GeoPoint, TrailSearchCriteria
 from app.usecases.get_trail import GetTrail
 from app.usecases.import_trails import ImportTrails
 from app.usecases.search_trails import SearchTrails
-from app.web.errors import FeatureDisabled
+from app.web.errors import FeatureDisabled, InvalidRequest
 from app.web.schemas import (
     ErrorResponse,
     ImportResultOut,
@@ -20,7 +20,17 @@ from app.web.schemas import (
     TrailOut,
 )
 
-router = APIRouter(tags=["trails"])
+# Every route here has parameters or a body, so every route can answer 422 (documented once,
+# for all of them; FastAPI then doesn't add its own default 422 schema).
+router = APIRouter(
+    tags=["trails"],
+    responses={
+        422: {
+            "model": ErrorResponse,
+            "description": "Invalid parameters or body (code VALIDATION_ERROR)",
+        }
+    },
+)
 
 
 class GeoJSONResponse(JSONResponse):
@@ -128,10 +138,7 @@ def search_criteria(
     """
     near = (lat, lon, radius_km)
     if any(value is not None for value in near) and None in near:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="lat, lon and radiusKm must be given together",
-        )
+        raise InvalidRequest("lat, lon and radiusKm must be given together")
     within = (
         GeoCircle(center=GeoPoint(lat=lat, lon=lon), radius_km=radius_km)
         if lat is not None and lon is not None and radius_km is not None
@@ -183,7 +190,6 @@ def get_trail_geojson(
 
 @router.post(
     "/trails/import",
-    tags=["import"],
     summary="Import trails (admin)",
     responses={
         403: {
@@ -192,7 +198,10 @@ def get_trail_geojson(
         },
         422: {
             "model": ErrorResponse,
-            "description": "A trail breaks a rule (nothing was saved)",
+            "description": (
+                "A trail breaks a rule (code INVALID_TRAIL; nothing was saved), "
+                "or the body is not valid (code VALIDATION_ERROR)"
+            ),
         },
     },
 )

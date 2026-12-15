@@ -21,6 +21,25 @@ from app.web.errors import register_error_handlers
 
 logger = logging.getLogger(__name__)
 
+# Shown at the top of /docs (Markdown).
+DESCRIPTION = """
+Hiking trails in Slovenia: search them, show one with its route, import new ones.
+
+- JSON field names are **camelCase**; coordinates are WGS 84 degrees.
+- In our JSON a point is `{"lat": .., "lon": ..}`; only the GeoJSON endpoint uses the GeoJSON
+  order `[longitude, latitude]`.
+- Every error has the same shape, `{"code": "...", "message": "..."}`. Codes:
+  `VALIDATION_ERROR` (422), `TRAIL_NOT_FOUND` (404), `INVALID_TRAIL` (422),
+  `FEATURE_DISABLED` (403).
+"""
+
+# Descriptions of the groups ("tags") the endpoints are listed under in /docs.
+TAGS = [
+    {"name": "trails", "description": "Search, show and import trails."},
+    {"name": "config", "description": "Which optional features are switched on."},
+    {"name": "health", "description": "Probes for Kubernetes (liveness, readiness)."},
+]
+
 
 def configure_logging(level: str) -> None:
     """Plain text logs to stdout (structured JSON logs come in Phase 5).
@@ -60,8 +79,9 @@ def create_app(
 
     app = FastAPI(
         title="Catalog service",
-        description="Search hiking trails in Slovenia.",
+        description=DESCRIPTION,
         version="0.1.0",
+        openapi_tags=TAGS,
     )
     app.state.settings = settings
     app.state.repository = repository  # for the readiness probe (web/health.py)
