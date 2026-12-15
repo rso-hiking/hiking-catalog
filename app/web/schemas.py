@@ -30,7 +30,12 @@ class TrailOut(BaseModel):
     region: str = Field(examples=["Osrednjeslovenska"])
     length_km: float = Field(description="Total length in kilometres", examples=[6.5])
     ascent_m: int = Field(description="Total ascent in metres", examples=[450])
+    descent_m: int = Field(description="Total descent in metres", examples=[60])
     difficulty: Difficulty
+    duration_min: int = Field(
+        description="Estimated walking time in minutes, one way, without breaks",
+        examples=[90],
+    )
     start_point: GeoPointOut = Field(
         description="Where the trail starts (the first point of its track)"
     )
@@ -44,6 +49,8 @@ class TrailOut(BaseModel):
             region=trail.region,
             length_km=trail.length_km,
             ascent_m=trail.ascent_m,
+            descent_m=trail.descent_m,
             difficulty=trail.difficulty,
+            duration_min=trail.duration_min,
             start_point=GeoPointOut.from_entity(trail.start_point),
         )

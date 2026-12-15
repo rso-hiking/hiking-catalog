@@ -25,7 +25,9 @@ SAMPLE_TRAILS: list[Trail] = [
         region="Osrednjeslovenska",
         length_km=2.5,
         ascent_m=350,
+        descent_m=10,
         difficulty=Difficulty.EASY,
+        duration_min=60,
         start_point=GeoPoint(lat=46.1165, lon=14.458),
     ),
     Trail(
@@ -34,7 +36,9 @@ SAMPLE_TRAILS: list[Trail] = [
         region="Kamniško-Savinjske Alpe",
         length_km=6.0,
         ascent_m=300,
+        descent_m=50,
         difficulty=Difficulty.EASY,
+        duration_min=100,
         start_point=GeoPoint(lat=46.2692, lon=14.6458),
     ),
     Trail(
@@ -43,7 +47,9 @@ SAMPLE_TRAILS: list[Trail] = [
         region="Julijske Alpe",
         length_km=20.0,
         ascent_m=1600,
+        descent_m=100,
         difficulty=Difficulty.HARD,
+        duration_min=540,
         start_point=GeoPoint(lat=46.346, lon=13.95),
     ),
 ]

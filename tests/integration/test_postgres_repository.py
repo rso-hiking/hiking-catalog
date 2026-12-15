@@ -16,7 +16,13 @@ from app.adapters.db.models import TrailRow
 from app.adapters.db.repository import PostgresTrailRepository
 from app.adapters.db.seed import read_features, upsert_trails
 from app.adapters.db.session import create_db_engine, create_session_factory
-from app.domain.entities import GeoPoint, TrailSearchCriteria
+from app.adapters.memory import InMemoryTrailRepository
+from app.domain.entities import (
+    Difficulty,
+    GeoCircle,
+    GeoPoint,
+    TrailSearchCriteria,
+)
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -46,24 +52,38 @@ def empty_table(session_factory):
         session.execute(text("TRUNCATE trails"))
 
 
-def feature(source_id: str, name: str, length_km: float) -> dict:
-    """A minimal GeoJSON feature, in the same format as seed/trails.geojson."""
+def feature(
+    source_id: str,
+    name: str,
+    length_km: float,
+    *,
+    region: str = "Test region",
+    ascent_m: int = 100,
+    difficulty: str = "easy",
+    duration_min: int = 60,
+    start: tuple[float, float] = (14.50, 46.05),
+) -> dict:
+    """A minimal GeoJSON feature, in the same format as seed/trails.geojson.
+
+    start is [lon, lat] (GeoJSON order); the track goes from there 1 km or so north-east.
+    """
+    lon, lat = start
     return {
         "type": "Feature",
         "properties": {
             "source": "test",
             "sourceId": source_id,
             "name": name,
-            "region": "Test region",
+            "region": region,
             "lengthKm": length_km,
-            "ascentM": 100,
+            "ascentM": ascent_m,
             "descentM": 0,
-            "difficulty": "easy",
-            "durationMin": 60,
+            "difficulty": difficulty,
+            "durationMin": duration_min,
         },
         "geometry": {
             "type": "LineString",
-            "coordinates": [[14.50, 46.05], [14.51, 46.06]],
+            "coordinates": [[lon, lat], [lon + 0.01, lat + 0.01]],
         },
     }
 
@@ -126,3 +146,55 @@ def test_seed_file_loads(session_factory):
     assert count == len(features) > 0
     result = PostgresTrailRepository(session_factory).search(TrailSearchCriteria())
     assert len(result) == count
+
+
+# Search criteria that the SQL version and the domain version (matches()) must agree on.
+LJUBLJANA = GeoPoint(lat=46.0569, lon=14.5058)
+CRITERIA = [
+    TrailSearchCriteria(region="julijske alpe"),
+    TrailSearchCriteria(difficulty=Difficulty.HARD),
+    TrailSearchCriteria(max_ascent_m=500),
+    TrailSearchCriteria(max_duration_min=120),
+    TrailSearchCriteria(within=GeoCircle(center=LJUBLJANA, radius_km=30)),
+    TrailSearchCriteria(difficulty=Difficulty.HARD, max_length_km=10),
+]
+
+
+@pytest.mark.parametrize("criteria", CRITERIA)
+def test_sql_filters_agree_with_the_domain_rule(session_factory, criteria):
+    upsert_trails(
+        session_factory,
+        [
+            # starts in Ljubljana
+            feature("a", "Easy city walk", 3, ascent_m=50, duration_min=45),
+            # starts in Kranj, ~23 km from Ljubljana
+            feature(
+                "b",
+                "Hard near Kranj",
+                8,
+                ascent_m=900,
+                difficulty="hard",
+                duration_min=200,
+                start=(14.3556, 46.2389),
+            ),
+            # starts in the Julian Alps, ~60 km from Ljubljana
+            feature(
+                "c",
+                "Alpine",
+                15,
+                region="Julijske Alpe",
+                ascent_m=1600,
+                difficulty="hard",
+                duration_min=420,
+                start=(13.95, 46.346),
+            ),
+        ],
+    )
+    postgres = PostgresTrailRepository(session_factory)
+    # The in-memory repository applies TrailSearchCriteria.matches() to the same trails.
+    memory = InMemoryTrailRepository(postgres.search(TrailSearchCriteria()))
+
+    # Compared as sets: the two adapters sort names with different collations.
+    from_sql = set(names(postgres.search(criteria)))
+    assert from_sql == set(names(memory.search(criteria)))
+    assert from_sql, "every case should find at least one trail"
