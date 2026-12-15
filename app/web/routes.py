@@ -8,8 +8,16 @@ from fastapi.responses import JSONResponse
 
 from app.domain.entities import Difficulty, GeoCircle, GeoPoint, TrailSearchCriteria
 from app.usecases.get_trail import GetTrail
+from app.usecases.import_trails import ImportTrails
 from app.usecases.search_trails import SearchTrails
-from app.web.schemas import ErrorResponse, TrailDetailOut, TrailFeatureOut, TrailOut
+from app.web.schemas import (
+    ErrorResponse,
+    ImportResultOut,
+    TrailDetailOut,
+    TrailFeatureCollectionIn,
+    TrailFeatureOut,
+    TrailOut,
+)
 
 router = APIRouter(tags=["trails"])
 
@@ -27,6 +35,10 @@ def search_trails_use_case(request: Request) -> SearchTrails:
 
 def get_trail_use_case(request: Request) -> GetTrail:
     return request.app.state.get_trail
+
+
+def import_trails_use_case(request: Request) -> ImportTrails:
+    return request.app.state.import_trails
 
 
 TrailId = Annotated[UUID, Path(description="The trail's id (from the search results)")]
@@ -161,3 +173,24 @@ def get_trail_geojson(
     """The trail as a GeoJSON Feature (media type application/geo+json): the format map
     libraries and GIS tools read directly. Coordinates are [longitude, latitude]."""
     return TrailFeatureOut.from_entity(get.execute(trail_id))
+
+
+@router.post(
+    "/trails/import",
+    tags=["import"],
+    summary="Import trails (admin)",
+    responses={
+        422: {
+            "model": ErrorResponse,
+            "description": "A trail breaks a rule (nothing was saved)",
+        }
+    },
+)
+def import_trails(
+    import_: Annotated[ImportTrails, Depends(import_trails_use_case)],
+    body: TrailFeatureCollectionIn,
+) -> ImportResultOut:
+    """Insert new trails and update existing ones, identified by source + sourceId (upsert).
+    Safe to repeat: the same file twice gives the same trails, with the same ids.
+    All or nothing: if one trail is invalid, nothing is saved. Same format as the seed file."""
+    return ImportResultOut(imported=import_.execute(body.to_entities()))

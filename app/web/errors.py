@@ -3,12 +3,13 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from app.domain.errors import DomainError, TrailNotFound
+from app.domain.errors import DomainError, InvalidTrail, TrailNotFound
 from app.web.schemas import ErrorResponse
 
 # Business error class -> HTTP status. Anything not listed is a 400.
 STATUS_BY_ERROR: dict[type[DomainError], int] = {
     TrailNotFound: 404,
+    InvalidTrail: 422,
 }
 
 

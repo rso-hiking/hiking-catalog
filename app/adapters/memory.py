@@ -1,11 +1,12 @@
 """In-memory TrailRepository: for unit tests and quick local runs without a database."""
 
 from collections.abc import Iterable
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from app.domain.entities import (
     Difficulty,
     GeoPoint,
+    ImportedTrail,
     Trail,
     TrailDetail,
     TrailSearchCriteria,
@@ -16,6 +17,8 @@ from app.domain.ports import TrailRepository
 class InMemoryTrailRepository(TrailRepository):
     def __init__(self, trails: Iterable[TrailDetail] = ()) -> None:
         self._trails: dict[UUID, TrailDetail] = {trail.id: trail for trail in trails}
+        # (source, source_id) -> our id, for trails added with upsert().
+        self._ids: dict[tuple[str, str], UUID] = {}
 
     def search(self, criteria: TrailSearchCriteria) -> list[Trail]:
         found = [trail for trail in self._trails.values() if criteria.matches(trail)]
@@ -23,6 +26,12 @@ class InMemoryTrailRepository(TrailRepository):
 
     def get(self, trail_id: UUID) -> TrailDetail | None:
         return self._trails.get(trail_id)
+
+    def upsert(self, trails: list[ImportedTrail]) -> None:
+        for trail in trails:
+            # Known (source, source_id): keep its id. New: give it one.
+            trail_id = self._ids.setdefault((trail.source, trail.source_id), uuid4())
+            self._trails[trail_id] = trail.as_trail(trail_id)
 
 
 def _track(*lon_lat: tuple[float, float]) -> tuple[GeoPoint, ...]:

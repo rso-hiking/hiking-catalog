@@ -14,3 +14,9 @@ class TrailNotFound(DomainError):
 
     def __init__(self, trail_id: UUID) -> None:
         super().__init__(f"No trail with id {trail_id}.")
+
+
+class InvalidTrail(DomainError):
+    """A trail that cannot be imported (e.g. a track with only one point)."""
+
+    code = "INVALID_TRAIL"

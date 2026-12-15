@@ -1,12 +1,12 @@
 """Pydantic models for the HTTP API. They define the JSON shape and become the OpenAPI docs."""
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from app.domain.entities import Difficulty, GeoPoint, Trail, TrailDetail
+from app.domain.entities import Difficulty, GeoPoint, ImportedTrail, Trail, TrailDetail
 
 
 class CamelModel(BaseModel):
@@ -130,3 +130,82 @@ class TrailFeatureOut(BaseModel):
             ),
             properties=TrailPropertiesOut(**_properties(trail)),
         )
+
+
+# ---- import (request body = the same GeoJSON format as seed/trails.geojson) ----
+# Maximum string lengths are the column sizes in app/adapters/db/models.py, so a too long
+# name is a clear 422 here instead of a database error (500) later.
+
+Longitude = Annotated[float, Field(ge=-180, le=180)]
+Latitude = Annotated[float, Field(ge=-90, le=90)]
+
+
+class TrailPropertiesIn(CamelModel):
+    source: str = Field(
+        min_length=1,
+        max_length=50,
+        description="Where the trail comes from",
+        examples=["manual", "osm"],
+    )
+    source_id: str = Field(
+        min_length=1,
+        max_length=100,
+        description="The trail's id at the source; source + sourceId identify a trail",
+        examples=["smarna-gora-tacen"],
+    )
+    name: str = Field(min_length=1, max_length=200, examples=["Šmarna gora from Tacen"])
+    region: str = Field(min_length=1, max_length=100, examples=["Osrednjeslovenska"])
+    length_km: float = Field(gt=0, description="Length in km, one way", examples=[2.5])
+    ascent_m: int = Field(ge=0, description="Ascent in metres", examples=[360])
+    descent_m: int = Field(ge=0, description="Descent in metres", examples=[10])
+    difficulty: Difficulty
+    duration_min: int = Field(
+        gt=0, description="Walking time in minutes, one way", examples=[60]
+    )
+
+
+class LineStringIn(BaseModel):
+    type: Literal["LineString"]
+    coordinates: list[tuple[Longitude, Latitude]] = Field(
+        description="At least 2 [longitude, latitude] pairs (GeoJSON order, no elevation)",
+        examples=[[[14.458, 46.1165], [14.4593, 46.12], [14.4631, 46.1283]]],
+    )
+
+
+class TrailFeatureIn(BaseModel):
+    type: Literal["Feature"]
+    geometry: LineStringIn
+    properties: TrailPropertiesIn
+
+    def to_entity(self) -> ImportedTrail:
+        props = self.properties
+        return ImportedTrail(
+            source=props.source,
+            source_id=props.source_id,
+            name=props.name,
+            region=props.region,
+            length_km=props.length_km,
+            ascent_m=props.ascent_m,
+            descent_m=props.descent_m,
+            difficulty=props.difficulty,
+            duration_min=props.duration_min,
+            track=tuple(
+                GeoPoint(lat=lat, lon=lon) for lon, lat in self.geometry.coordinates
+            ),
+        )
+
+
+class TrailFeatureCollectionIn(BaseModel):
+    """Trails to import, as a GeoJSON FeatureCollection (one Feature per trail)."""
+
+    type: Literal["FeatureCollection"]
+    features: list[TrailFeatureIn]
+
+    def to_entities(self) -> list[ImportedTrail]:
+        return [feature.to_entity() for feature in self.features]
+
+
+class ImportResultOut(CamelModel):
+    imported: int = Field(
+        description="How many trails were inserted or updated", examples=[6]
+    )

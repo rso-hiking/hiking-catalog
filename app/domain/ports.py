@@ -3,7 +3,12 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
-from app.domain.entities import Trail, TrailDetail, TrailSearchCriteria
+from app.domain.entities import (
+    ImportedTrail,
+    Trail,
+    TrailDetail,
+    TrailSearchCriteria,
+)
 
 
 class TrailRepository(ABC):
@@ -16,3 +21,10 @@ class TrailRepository(ABC):
     @abstractmethod
     def get(self, trail_id: UUID) -> TrailDetail | None:
         """Return one trail with its track, or None if there is no trail with this id."""
+
+    @abstractmethod
+    def upsert(self, trails: list[ImportedTrail]) -> None:
+        """Insert new trails and update known ones (same source + source_id), all or nothing.
+
+        A trail that is updated keeps its id, so links to it (wishlists, plans) keep working.
+        """

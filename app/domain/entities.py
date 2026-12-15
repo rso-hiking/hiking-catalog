@@ -72,6 +72,41 @@ class TrailDetail(Trail):
 
 
 @dataclass(frozen=True)
+class ImportedTrail:
+    """A trail as it comes from a source (our seed file, OpenStreetMap, ...).
+
+    It has no id of ours yet: a source identifies its trails by source_id, and (source,
+    source_id) is how we recognise a trail we already have when it is imported again.
+    """
+
+    source: str
+    source_id: str
+    name: str
+    region: str
+    length_km: float
+    ascent_m: int
+    descent_m: int
+    difficulty: Difficulty
+    duration_min: int
+    track: tuple[GeoPoint, ...]
+
+    def as_trail(self, trail_id: UUID) -> TrailDetail:
+        """The stored trail. Rule: a trail starts at the first point of its track."""
+        return TrailDetail(
+            id=trail_id,
+            name=self.name,
+            region=self.region,
+            length_km=self.length_km,
+            ascent_m=self.ascent_m,
+            descent_m=self.descent_m,
+            difficulty=self.difficulty,
+            duration_min=self.duration_min,
+            start_point=self.track[0],
+            track=self.track,
+        )
+
+
+@dataclass(frozen=True)
 class TrailSearchCriteria:
     """What the user is searching for. A field set to None means "don't filter on it".
 
