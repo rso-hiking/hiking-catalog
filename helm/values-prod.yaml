@@ -27,6 +27,15 @@ resources:
   limits:
     memory: 256Mi
 
+config:
+  logLevel: INFO
+  features:
+    # Stays off until Phase 3: the UI's public IP forwards /api/catalog/ to this service and
+    # there is no login yet, so anyone on the internet could import trails. From Phase 3 the
+    # API gateway lets only admins call it. (The seed initContainer doesn't use the endpoint,
+    # so the seed trails still load.)
+    trailImport: false
+
 # TEMPORARY (step 1.8, until Phase 3): PostgreSQL runs inside the cluster in prod too, like on
 # kind, so the pipeline can be tested before we pay for a managed database. Its data lives on a
 # small Azure disk (no backups, no high availability: fine for now, not for real users).

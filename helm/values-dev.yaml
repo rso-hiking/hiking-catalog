@@ -18,3 +18,9 @@ image:
 # A throwaway PostgreSQL in the cluster (the password comes from --set, see above).
 postgresql:
   enabled: true
+
+# More logs, and the import endpoint switched on (only reachable through port-forward on kind).
+config:
+  logLevel: DEBUG
+  features:
+    trailImport: true

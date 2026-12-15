@@ -52,6 +52,15 @@ jobs:
       - name: Unit tests
         run: uv run pytest
 
+      # The API description (R5) as a downloadable file: Actions tab -> the run -> Artifacts.
+      - name: Export the OpenAPI document
+        run: uv run python -m scripts.export_openapi openapi.json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openapi
+          path: openapi.json
+
       - uses: azure/setup-helm@v5
         with:
           version: v4.3.2 # the same Helm as locally
